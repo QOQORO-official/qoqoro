@@ -328,9 +328,10 @@ limit_req_zone \$binary_remote_addr zone=qoqoro_signin:1m rate=30r/m;
     nginx -t -q 2>/tmp/qoqoro-nginx-$$ || { cat "/tmp/qoqoro-nginx-$$" >&2; stop "nginx does not accept its settings; the lines above say why."; }
     systemctl reload-or-restart nginx || { journalctl -u nginx -n 12 --no-pager >&2 || true; stop "nginx did not start; the lines above say why."; }
   }
-  answers() {   # answers <curl's options and address>: does QOQORO answer through nginx? It may take a moment.
-    for _ in $(seq 40); do case "$(curl -sk --max-time 5 "$@" 2>/dev/null)" in *'"setup"'*) return 0 ;; esac; sleep 0.25; done
-    warn "nginx is running, but QOQORO does not answer through it yet. See: sudo qoqoro-server logs, journalctl -u nginx"
+  reached() { for _ in $(seq 24); do case "$(curl -sk --max-time 5 "$@" 2>/dev/null)" in *'"setup"'*) return 0 ;; esac; sleep 0.25; done; return 1; }
+  answers() {   # answers <curl's options and address>: does QOQORO answer through nginx? A reload may have been missed; then it is started again.
+    reached "$@" || { systemctl restart nginx && reached "$@"; } ||
+      warn "nginx is running, but QOQORO does not answer through it yet. See: sudo qoqoro-server logs, journalctl -u nginx"
   }
   if [ "$FOR" = network ]; then
     { printf '%s\n' "$HEAD"

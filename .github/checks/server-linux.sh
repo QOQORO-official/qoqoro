@@ -44,6 +44,7 @@ $sudo bash QOQORO-Server/install.sh --yes --for internet --domain notes.example.
 https() { curl -sS --cacert /tmp/cert.pem --resolve notes.example.test:443:127.0.0.1 "$@"; }
 check "https" 'https https://notes.example.test/api/session | grep -q "\"setup\":false"'
 sleep 1
+[ $failed = 0 ] || { $sudo journalctl -u nginx -n 15 --no-pager; $sudo tail -5 /var/log/nginx/error.log; $sudo cat /etc/nginx/conf.d/qoqoro.conf | head -30; }
 check "http leads to https" '[ "$(curl -s -o /dev/null -w "%{redirect_url}" -H "Host: notes.example.test" http://127.0.0.1/)" = "https://notes.example.test/" ]'
 check "signing in over https sets a Secure cookie" 'https -i -H "Origin: https://notes.example.test" -H "Content-Type: application/json" -d "{\"username\":\"tester\",\"password\":\"garden chair 42\"}" https://notes.example.test/api/login | grep -i "^set-cookie:" | grep -q Secure'
 for i in $(seq 1 30); do code=$(https -o /dev/null -w "%{http_code}" -H "Origin: https://notes.example.test" -H "Content-Type: application/json" -d '{"username":"tester","password":"guess"}' https://notes.example.test/api/login); [ "$code" = 429 ] && break; done
