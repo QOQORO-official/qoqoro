@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="170" height="52" viewBox="0 0 170 52" role="img" aria-label="Server, Linux・Windows">
+  <rect width="170" height="52" rx="10" fill="#26304a"/>
+  <path d="M27 14v16m-7-7 7 7 7-7M18 37h18" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="48" y="24" fill="#fff" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="17" font-weight="700">Server</text>
+  <text x="48" y="41" fill="#fff" fill-opacity=".85" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12">Linux・Windows</text>
+</svg>

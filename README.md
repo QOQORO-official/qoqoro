@@ -1,3 +1,10 @@
+<p align="center">
+<a href="https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Desktop-Windows-Setup.exe"><img src="docs/buttons/windows.svg" alt="Download for Windows" height="52"></a>
+<a href="https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Desktop-Linux.deb"><img src="docs/buttons/linux.svg" alt="Download for Linux" height="52"></a>
+<a href="https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Android.apk"><img src="docs/buttons/android.svg" alt="Download for Android" height="52"></a>
+<a href="#server-on-linux"><img src="docs/buttons/server.svg" alt="Download for Server" height="52"></a>
+</p>
+
 <p align="center"><img src="docs/pictures/cover.jpg" alt="QOQORO" width="820"></p>
 
 # QOQORO
@@ -95,6 +102,11 @@ Fonts (Arabic, Hebrew, Google Fonts), themes, mouse pointers and templates are p
 them. **Misc → Plugins → Download**. Only **Database Views** is on from the start, because the sample notes use it.
 They have a repository of their own, with their Luau code to read and how to make one:
 **[qoqoro-plugins](https://github.com/QOQORO-official/qoqoro-plugins)**.
+
+## On your own website
+
+The word processor and the spreadsheet also go into any web page, with one `<script>` tag and no server:
+**[qoqoro-cdn](https://github.com/QOQORO-official/qoqoro-cdn)** ([try it](https://qoqoro-official.github.io/qoqoro-cdn/)).
 
 ## Your data
 

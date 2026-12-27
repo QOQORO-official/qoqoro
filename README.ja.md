@@ -1,3 +1,10 @@
+<p align="center">
+<a href="https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Desktop-Windows-Setup.exe"><img src="docs/buttons/windows-ja.svg" alt="ダウンロード Windows" height="52"></a>
+<a href="https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Desktop-Linux.deb"><img src="docs/buttons/linux-ja.svg" alt="ダウンロード Linux" height="52"></a>
+<a href="https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Android.apk"><img src="docs/buttons/android-ja.svg" alt="ダウンロード Android" height="52"></a>
+<a href="#ダウンロード"><img src="docs/buttons/server-ja.svg" alt="ダウンロード Server" height="52"></a>
+</p>
+
 <p align="center"><img src="docs/pictures/cover.jpg" alt="QOQORO" width="820"></p>
 
 # QOQORO
@@ -91,6 +98,11 @@ https、バックアップ、設定の詳しい説明は [docs/server.md](docs/s
 必要になるまでオフのまま。**Misc → Plugins → Download** で入れられます。サンプルで使う **Database Views** だけは、
 最初からオンです。Luauのソースコードと作り方は、別のリポジトリにあります：
 **[qoqoro-plugins](https://github.com/QOQORO-official/qoqoro-plugins)**
+
+## 自分のウェブサイトに
+
+ワープロと表計算は、`<script>` タグひとつで、サーバーなしでウェブページにも置けます：
+**[qoqoro-cdn](https://github.com/QOQORO-official/qoqoro-cdn)**（[試してみる](https://qoqoro-official.github.io/qoqoro-cdn/)）。
 
 ## データについて
 
