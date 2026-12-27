@@ -23,7 +23,7 @@ check "a wrong password is refused" '[ "$(call -o /dev/null -w "%{http_code}" -H
 check "the right one signs in" 'call -H "Content-Type: application/json" -d "{\"username\":\"tester\",\"password\":\"garden chair 42\"}" $site/api/login | grep -q "\"ok\":true"'
 check "a request from another site is refused" '[ "$(curl -s -o /dev/null -w "%{http_code}" -b "$jar" -H "Origin: http://evil.example" -H "Content-Type: application/json" -d "{\"path\":\"X.qnote\"}" $site/api/fs/create)" = 403 ]'
 check "a note is made" 'call -H "Content-Type: application/json" -d "{\"path\":\"First.qnote\"}" $site/api/fs/create >/dev/null; call $site/api/files | grep -q First.qnote'
-check "the editor's files arrive compressed and complete" '[ "$(curl -s -o /dev/null -w "%{http_code}" $site/vaults.js)" = 200 ] && curl -sI -H "Accept-Encoding: gzip" $site/vaults.js | grep -qi "content-encoding: gzip"'
+check "the editor's files arrive compressed and complete" '[ "$(curl -s -o /dev/null -w "%{http_code}" $site/vaults.js)" = 200 ] && curl -s -o /dev/null -D - -H "Accept-Encoding: gzip" $site/vaults.js | grep -qi "^content-encoding: gzip"'
 check "a new vault has the sample notes, in the language asked for" 'call $site/api/files | grep -q "コースかんばん/タスク.qnote"'
 check "and the plugin that draws their tables is on, the only one" '[ "$(call $site/api/plugins | grep -o "\"enabled\":true" | wc -l)" = 1 ] && call $site/api/plugins | grep -q com.qoqoro.database-views'
 check "the note is where the installer says" '$sudo test -f /var/lib/qoqoro/Vault/First.qnote'
