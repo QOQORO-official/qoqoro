@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The Linux desktop packages on a clean Ubuntu: the .deb, the window, closing it; the
 # portable copy without WebKitGTK.   bash desktop-linux.sh <folder of the download>
-set -euo pipefail
+set -eu     # no pipefail: grep -q stops reading as soon as it has found its word
 cd "$1"; mkdir -p ../pictures
 failed=0
 check() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; failed=1; fi; }

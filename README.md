@@ -93,7 +93,8 @@ something, and then only what she needs for it. More: [docs/maid.md](docs/maid.m
 
 Fonts (Arabic, Hebrew, Google Fonts), themes, mouse pointers and templates are plugins: off until you want
 them. **Misc → Plugins → Download**. Only **Database Views** is on from the start, because the sample notes use it.
-The list, and how to make your own: [plugins/](plugins/).
+They have a repository of their own, with their Luau code to read and how to make one:
+**[qoqoro-plugins](https://github.com/QOQORO-official/qoqoro-plugins)**.
 
 ## Your data
 
@@ -103,7 +104,7 @@ The list, and how to make your own: [plugins/](plugins/).
 
 ## Questions
 
-**Is it open source?** The installers and the plugins are here, under the Apache License 2.0. The programs in the
+**Is it open source?** The installers here and the [plugins](https://github.com/QOQORO-official/qoqoro-plugins) are, under the Apache License 2.0. The programs in the
 releases are free to use under the same licence; the source of the editors is not published.
 
 **Something does not work.** [Open an issue](https://github.com/QOQORO-official/qoqoro/issues) with your system

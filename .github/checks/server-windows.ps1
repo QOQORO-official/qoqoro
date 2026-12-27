@@ -38,7 +38,9 @@ $note = "$env:ProgramData\QOQORO-Server\data\Vault\First.qnote"
 Check 'the note is where the installer says' { Test-Path $note }
 Check 'other users of this computer cannot read it' { -not ((icacls "$env:ProgramData\QOQORO-Server" | Out-String) -match 'BUILTIN\\Users|Everyone|Authenticated Users') }
 Check 'the list of plugins comes over https' { $c = (Invoke-WebRequest "$site/api/plugins/catalog" -WebSession $me -UseBasicParsing).Content; Write-Host "  $($c.Substring($c.Length - 90))"; $c -match 'com.qoqoro.hebrew' }
-Check 'a plugin is downloaded and installed' { (Post "$site/api/plugins/install" @{ catalog = 'com.qoqoro.hebrew' } $me) -in 200, 502 }
+$public = (gh repo view $env:GITHUB_REPOSITORY --json visibility --jq .visibility) -eq 'PUBLIC'
+if ($public) { Check 'a plugin is downloaded and installed' { (Post "$site/api/plugins/install" @{ catalog = 'com.qoqoro.hebrew' } $me) -eq 200 } }
+else { Write-Host 'SKIP downloading a plugin: the repository is private, its files cannot be fetched without signing in' }
 Check 'the firewall lets only the own network in' { $r = Get-NetFirewallRule -DisplayName 'QOQORO Server'; ($r | Get-NetFirewallAddressFilter).RemoteAddress -eq 'LocalSubnet' }
 Stop-ScheduledTask 'QOQORO Server'; Get-Process qoqoro-web -ErrorAction SilentlyContinue | Stop-Process -Force; Start-ScheduledTask 'QOQORO Server'
 Check 'it comes back after a restart' { for ($i = 0; $i -lt 40; $i++) { try { if ((Invoke-WebRequest "$site/api/session" -UseBasicParsing).Content -match '"setup":false') { return $true } } catch { }; Start-Sleep -Milliseconds 300 }; $false }
@@ -51,6 +53,7 @@ if (Test-Path $openssl) {
   $ErrorActionPreference = 'Continue'
   & $openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 2 -subj /CN=notes.example.test -addext subjectAltName=DNS:notes.example.test 2>$null
   $ErrorActionPreference = 'Stop'
+  Stop-Service W3SVC, WAS -Force -ErrorAction SilentlyContinue; Start-Sleep 2      # IIS has port 80 on GitHub's computers
   & .\QOQORO-Server\install-server.ps1 -Yes -For internet -Domain notes.example.test -CertFile (Resolve-Path cert.pem).Path -KeyFile (Resolve-Path key.pem).Path
   Start-Sleep 2
   Check 'https' { (curl.exe -sS --insecure --resolve notes.example.test:443:127.0.0.1 https://notes.example.test/api/session) -match '"setup":false' }

@@ -89,7 +89,8 @@ https、バックアップ、設定の詳しい説明は [docs/server.md](docs/s
 
 フォント（アラビア語、ヘブライ語、Google Fonts）、テーマ、マウスポインター、テンプレートはプラグインです。
 必要になるまでオフのまま。**Misc → Plugins → Download** で入れられます。サンプルで使う **Database Views** だけは、
-最初からオンです。一覧と作り方：[plugins/](plugins/)
+最初からオンです。Luauのソースコードと作り方は、別のリポジトリにあります：
+**[qoqoro-plugins](https://github.com/QOQORO-official/qoqoro-plugins)**
 
 ## データについて
 

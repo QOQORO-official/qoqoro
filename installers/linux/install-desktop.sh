@@ -29,5 +29,5 @@ sed "s|@EXEC@|\"$APP/qoqoro\"|g" "$HERE/qoqoro.desktop" >"$SHARE/applications/qo
 ln -sfn "$APP/qoqoro" "$HOME/.local/bin/qoqoro"
 command -v update-desktop-database >/dev/null && update-desktop-database -q "$SHARE/applications" || true
 echo "QOQORO is installed. You find it in the applications menu; your notes will be in Documents/QOQORO."
-if ldd "$APP/QOQORO" 2>/dev/null | grep -q 'not found'; then "$APP/qoqoro" --version >/dev/null 2>&1 || true
+if ldd "$APP/QOQORO" 2>/dev/null | grep 'not found' >/dev/null; then "$APP/qoqoro" --version >/dev/null 2>&1 || true
   echo "One library for its window is missing. Debian, Ubuntu: sudo apt install libwebkit2gtk-4.1-0 · Fedora: sudo dnf install webkit2gtk4.1 · Arch: sudo pacman -S webkit2gtk-4.1"; fi

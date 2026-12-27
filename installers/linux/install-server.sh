@@ -103,8 +103,9 @@ install_packages() {
 has_library() { ldconfig -p 2>/dev/null | grep "$1" >/dev/null || ls /usr/lib/*/"$1"* >/dev/null 2>&1 || ls /usr/lib/"$1"* >/dev/null 2>&1 || ls /usr/lib64/"$1"* >/dev/null 2>&1; }
 
 if [ -z "$ONLY_NGINX" ]; then
-  # Libraries that a very small or a very new Linux may lack: SQLite and OpenSSL 3.
+  # What a very small or a very new Linux may lack: curl, SQLite and OpenSSL 3.
   LIBRARIES=()
+  command -v curl >/dev/null || LIBRARIES+=(curl)
   if command -v apt-get >/dev/null; then
     has_library libsqlite3.so.0 || LIBRARIES+=(libsqlite3-0)
     has_library libssl.so.3 || { refresh; if apt-cache show libssl3t64 >/dev/null 2>&1; then LIBRARIES+=(libssl3t64); else LIBRARIES+=(libssl3); fi; }
@@ -158,6 +159,7 @@ if [ "$FOR" = internet ]; then
     [ -n "$EMAIL" ] || ask EMAIL "Your e-mail, if they should write to you when something is wrong with it (or just Enter)" ""
   fi
   [ -z "$CERT" ] || { [ -f "$CERT" ] && [ -f "$KEY" ] || stop "--cert and --key need two files that exist"; }
+  [ -z "$CERT" ] || { CERT=$(readlink -f "$CERT") KEY=$(readlink -f "$KEY"); }
 fi
 if [ "$FOR" = network ] && [ -z "$YES" ] && [ -z "${UPDATE:-}" ]; then
   MAIN=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
@@ -280,7 +282,7 @@ if [ "$FOR" != this-computer ]; then
     if [ -z "$PORT" ]; then
       PORT=80
       if [ -n "$(claims 80)" ] || { [ -n "$HAD_NGINX" ] && [ -n "$(others 80)" ]; }; then PORT=8750
-      elif ss -Hltnp 'sport = :80' 2>/dev/null | grep -qv nginx && [ -n "$(ss -Hltnp 'sport = :80' 2>/dev/null)" ]; then PORT=8750; fi
+      elif [ -n "$(ss -Hltnp 'sport = :80' 2>/dev/null | grep -v nginx || true)" ]; then PORT=8750; fi
     fi
     printf '%s' "$PORT" | grep -Eq '^[0-9]{2,5}$' || stop "--port needs a number"
     DEFAULT=" default_server"
@@ -322,17 +324,32 @@ RULES
   HEAD="# QOQORO Server. Written by its installer, and written again by an update.
 limit_req_zone \$binary_remote_addr zone=qoqoro_signin:1m rate=30r/m;
 "
-  restart_nginx() { nginx -t -q 2>/tmp/qoqoro-nginx-$$ || { cat "/tmp/qoqoro-nginx-$$" >&2; stop "nginx does not accept its settings; the lines above say why."; }; systemctl reload-or-restart nginx; }
+  restart_nginx() {
+    nginx -t -q 2>/tmp/qoqoro-nginx-$$ || { cat "/tmp/qoqoro-nginx-$$" >&2; stop "nginx does not accept its settings; the lines above say why."; }
+    systemctl reload-or-restart nginx || { journalctl -u nginx -n 12 --no-pager >&2 || true; stop "nginx did not start; the lines above say why."; }
+  }
+  answers() {   # answers <curl's options and address>: does QOQORO answer through nginx? It may take a moment.
+    for _ in $(seq 40); do case "$(curl -sk --max-time 5 "$@" 2>/dev/null)" in *'"setup"'*) return 0 ;; esac; sleep 0.25; done
+    warn "nginx is running, but QOQORO does not answer through it yet. See: sudo qoqoro-server logs, journalctl -u nginx"
+  }
   if [ "$FOR" = network ]; then
     { printf '%s\n' "$HEAD"
       printf 'server {\n    listen %s%s;\n    listen [::]:%s%s;\n    server_name _;\n' "$PORT" "$DEFAULT" "$PORT" "$DEFAULT"
       rules; printf '}\n'; } >"$CONF"
     [ -f /proc/net/if_inet6 ] || sed -i '/listen \[::\]/d' "$CONF"
     restart_nginx
+    answers "http://127.0.0.1:$PORT/api/session"
     MAIN=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
     [ "$PORT" = 80 ] && ADDRESS="http://${MAIN:-localhost}" || ADDRESS="http://${MAIN:-localhost}:$PORT"
   else
     install -d -m 0755 "$ACME"
+    # nginx's service does not see /tmp and people's own folders: a certificate from there is copied.
+    case "$CERT" in /tmp/*|/var/tmp/*|/home/*|"$HOME"/*)
+      install -d -m 0755 "$SETTINGS"; install -d -m 0700 "$SETTINGS/tls"
+      install -m 0644 "$CERT" "$SETTINGS/tls/cert.pem"; install -m 0600 "$KEY" "$SETTINGS/tls/key.pem"
+      CERT=$SETTINGS/tls/cert.pem KEY=$SETTINGS/tls/key.pem
+      say "The certificate was copied to $SETTINGS/tls. When you get a new one, run this again with --cert and --key." ;;
+    esac
     door() {   # port 80: the certificate's check, and everybody else to https
       printf 'server {\n    listen 80;\n    listen [::]:80;\n    server_name %s;\n    location ^~ /.well-known/acme-challenge/ { root %s; default_type text/plain; }\n    location / { return 301 https://$host$request_uri; }\n}\n' "$DOMAIN" "$ACME"
     }
@@ -354,13 +371,14 @@ limit_req_zone \$binary_remote_addr zone=qoqoro_signin:1m rate=30r/m;
       rules; printf '}\n'; } >"$CONF"
     [ -f /proc/net/if_inet6 ] || sed -i '/listen \[::\]/d' "$CONF"
     restart_nginx
+    answers --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/api/session"
     ADDRESS="https://$DOMAIN"
   fi
   # SELinux (Fedora, RHEL) keeps nginx from other local programs until it is told.
   if command -v getenforce >/dev/null && [ "$(getenforce)" = Enforcing ]; then setsebool -P httpd_can_network_connect 1; fi
   OPEN=$PORT; [ "$FOR" = internet ] && OPEN="80 443"
   for p in $OPEN; do
-    if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q '^Status: active'; then ufw allow "$p/tcp" >/dev/null && say "The firewall (ufw) lets port $p in."; fi
+    if command -v ufw >/dev/null && ufw status 2>/dev/null | grep '^Status: active' >/dev/null; then ufw allow "$p/tcp" >/dev/null && say "The firewall (ufw) lets port $p in."; fi
     if command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then firewall-cmd --quiet --permanent --add-port="$p/tcp" && firewall-cmd --quiet --reload && say "The firewall lets port $p in."; fi
   done
 fi

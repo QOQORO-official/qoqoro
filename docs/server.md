@@ -78,7 +78,7 @@ Lines of `server.env`; afterwards `sudo systemctl restart qoqoro`.
 | `QNOTE_VAULT` | another folder for the main vault | `<data>/Vault` |
 | `QOQORO_LANGUAGE` | the sample notes of a new vault: `en` or `ja` | this computer's |
 | `QOQORO_LOG` | write what the server says into this file | |
-| `QOQORO_PLUGIN_CATALOG_URL` | another list of plugins | this repository's |
+| `QOQORO_PLUGIN_CATALOG_URL` | another list of plugins | [qoqoro-plugins](https://github.com/QOQORO-official/qoqoro-plugins)' |
 | `QNOTE_CORS_ORIGINS` | web sites that may embed this QOQORO | none |
 
 ## By hand

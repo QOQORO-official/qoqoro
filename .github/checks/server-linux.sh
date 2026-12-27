@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The Linux server package on a clean computer: checksum, installation, signing in,
 # a note, restart, update, backup, https, uninstall.   bash server-linux.sh <folder of the download>
-set -euo pipefail
+set -eu     # no pipefail: grep -q stops reading as soon as it has found its word
 cd "$1"
 failed=0
 check() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; failed=1; fi; }
@@ -40,6 +40,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/key.pem -out /tmp/cert.pe
 $sudo bash QOQORO-Server/install.sh --yes --for internet --domain notes.example.test --cert /tmp/cert.pem --key /tmp/key.pem
 https() { curl -sS --cacert /tmp/cert.pem --resolve notes.example.test:443:127.0.0.1 "$@"; }
 check "https" 'https https://notes.example.test/api/session | grep -q "\"setup\":false"'
+sleep 1
 check "http leads to https" '[ "$(curl -s -o /dev/null -w "%{redirect_url}" -H "Host: notes.example.test" http://127.0.0.1/)" = "https://notes.example.test/" ]'
 check "signing in over https sets a Secure cookie" 'https -i -H "Origin: https://notes.example.test" -H "Content-Type: application/json" -d "{\"username\":\"tester\",\"password\":\"garden chair 42\"}" https://notes.example.test/api/login | grep -i "^set-cookie:" | grep -q Secure'
 for i in $(seq 1 30); do code=$(https -o /dev/null -w "%{http_code}" -H "Origin: https://notes.example.test" -H "Content-Type: application/json" -d '{"username":"tester","password":"guess"}' https://notes.example.test/api/login); [ "$code" = 429 ] && break; done

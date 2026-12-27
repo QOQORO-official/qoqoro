@@ -165,6 +165,14 @@ if ($For -eq 'internet') {
     $CertFile = (Ask 'The certificate file (fullchain.pem)' '').Trim('"'); $KeyFile = (Ask 'Its key file (privkey.pem)' '').Trim('"')
   }
   if (-not ($CertFile -and $KeyFile -and (Test-Path $CertFile) -and (Test-Path $KeyFile))) { Stop-Here 'https needs a certificate: -CertFile and -KeyFile, two PEM files that exist. Nothing was changed.' }
+  foreach ($wanted in 80, 443) {
+    $other = Get-NetTCPConnection -LocalPort $wanted -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue } |
+      Where-Object { -not ($_.Path -and $_.Path.StartsWith($Program, [StringComparison]::OrdinalIgnoreCase)) } | Select-Object -First 1
+    if ($other) {
+      $hint = if ($other.Id -eq 4) { 'That is Windows'' own web server IIS or something that uses it. To stop IIS: Stop-Service W3SVC; Set-Service W3SVC -StartupType Disabled' } else { 'Stop that program first.' }
+      Stop-Here "Port $wanted, which https needs, is taken by $($other.ProcessName). $hint Nothing was changed."
+    }
+  }
 }
 
 Stop-Qoqoro
@@ -281,7 +289,7 @@ if ($For -ne 'this-computer') {
   [IO.File]::WriteAllText("$NginxHome\conf\nginx.conf", $conf.Replace("`r`n", "`n"), (New-Object System.Text.UTF8Encoding $false))
   $prefix = ($NginxHome -replace '\\', '/') + '/'
   $ErrorActionPreference = 'Continue'
-  $said = & $exe -p $prefix -t 2>&1 | Out-String
+  $said = & $exe -p $prefix -t 2>&1 | ForEach-Object { "$_" } | Out-String
   $fine = $LASTEXITCODE -eq 0
   $ErrorActionPreference = 'Stop'
   if (-not $fine) { Write-Host $said; Stop-Here 'nginx does not accept its settings; the lines above say why.' }
