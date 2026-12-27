@@ -1,0 +1,54 @@
+#!/bin/sh
+# Starts QOQORO. Its window needs WebKitGTK; without it, it opens in the web browser
+# and says which package brings the window.
+here=$(dirname "$(readlink -f "$0")")
+
+# The part that keeps the notes needs OpenSSL 3; a very new Linux may have only a later one.
+if ldd "$here/qoqoro-web" 2>/dev/null | grep 'libcrypto.so.3 => not found' >/dev/null; then
+  if command -v dnf >/dev/null; then how="sudo dnf install 'libcrypto.so.3()(64bit)' 'libssl.so.3()(64bit)'"
+  elif command -v zypper >/dev/null; then how="sudo zypper install 'libcrypto.so.3()(64bit)' 'libssl.so.3()(64bit)'"
+  elif command -v apt-get >/dev/null; then how="sudo apt install libssl3t64      (or libssl3)"
+  else how="install OpenSSL 3"; fi
+  note="QOQORO needs the library OpenSSL 3. To get it:
+
+    $how"
+  printf '%s\n' "$note" >&2
+  if [ -n "$DISPLAY$WAYLAND_DISPLAY" ]; then zenity --error --title=QOQORO --width=460 --text="$note" 2>/dev/null || kdialog --title QOQORO --error "$note" 2>/dev/null; fi
+  exit 1
+fi
+
+trouble=$(ldd "$here/QOQORO" 2>&1 | grep 'not found')
+if [ -z "$trouble" ]; then exec "$here/QOQORO" "$@"; fi
+missing=$(printf '%s\n' "$trouble" | grep '=> not found')
+
+if command -v apt-get >/dev/null; then how="sudo apt install libwebkit2gtk-4.1-0"
+elif command -v dnf >/dev/null; then how="sudo dnf install webkit2gtk4.1"
+elif command -v pacman >/dev/null; then how="sudo pacman -S webkit2gtk-4.1"
+elif command -v zypper >/dev/null; then how="sudo zypper install libwebkit2gtk-4_1-0"
+else how="install WebKitGTK 4.1"; fi
+note="QOQORO opens in your web browser, because this computer lacks the library for its own window. To get the window:
+
+    $how"
+[ -n "$missing" ] || note="QOQORO opens in your web browser: its own window needs a newer Linux (Ubuntu 22.04, Debian 12, Fedora 36 or later)."
+
+# In the browser: the server beside this file, for this computer only, with a key of its own.
+QOQORO_APP_KEY=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')
+QOQORO_APP_DOCUMENTS=$(xdg-user-dir DOCUMENTS 2>/dev/null)
+export QOQORO_APP_KEY QOQORO_APP_DOCUMENTS
+key=$QOQORO_APP_KEY
+"$here/qoqoro-web" >"${TMPDIR:-/tmp}/qoqoro-$$.log" 2>&1 &
+server=$!
+unset QOQORO_APP_KEY
+trap 'kill "$server" 2>/dev/null' EXIT INT TERM
+n=0
+until grep -q '^http://' "${TMPDIR:-/tmp}/qoqoro-$$.log" 2>/dev/null; do
+  n=$((n + 1)); if [ "$n" -gt 50 ] || ! kill -0 "$server" 2>/dev/null; then cat "${TMPDIR:-/tmp}/qoqoro-$$.log" >&2; exit 1; fi
+  sleep 0.2
+done
+address=$(sed -n 's|^\(http://[^/]*\).*|\1|p' "${TMPDIR:-/tmp}/qoqoro-$$.log" | head -1)
+xdg-open "$address/app/open?key=$key" >/dev/null 2>&1
+if [ -n "$DISPLAY$WAYLAND_DISPLAY" ] && command -v zenity >/dev/null; then zenity --info --title=QOQORO --width=420 --ok-label="Stop QOQORO" --text="$note" 2>/dev/null
+elif [ -n "$DISPLAY$WAYLAND_DISPLAY" ] && command -v kdialog >/dev/null; then kdialog --title QOQORO --msgbox "$note
+
+Press OK to stop QOQORO."
+else printf '%s\n\nPress Ctrl+C to stop QOQORO.\n' "$note"; wait "$server"; fi

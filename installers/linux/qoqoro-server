@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# qoqoro-server: looks after the QOQORO Server on this computer.
+#   sudo qoqoro-server              is it running, and where
+#   sudo qoqoro-server password     a new username and password
+#   sudo qoqoro-server update       the newest version; your notes stay as they are
+#   sudo qoqoro-server backup       a copy of all notes and settings in one file
+#   sudo qoqoro-server logs         what it said last
+#   sudo qoqoro-server start | stop | restart
+#   sudo qoqoro-server uninstall    takes the program away; your notes stay
+set -euo pipefail
+PROGRAM=/opt/qoqoro DATA=/var/lib/qoqoro SETTINGS=/etc/qoqoro
+stop() { printf '%s\n' "$*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || stop "Run it as the administrator:  sudo qoqoro-server ${1:-}"
+address() { sed -n 's/^ADDRESS=//p' "$SETTINGS/install.conf" 2>/dev/null; }
+case "${1:-status}" in
+  status)
+    "$PROGRAM/qoqoro-web" --version
+    if systemctl is-active --quiet qoqoro; then echo "It is running: $(address)"; else echo "It is not running. Start it: sudo qoqoro-server start"; fi
+    echo "Notes: $DATA ($(du -sh "$DATA" 2>/dev/null | cut -f1))"
+    if [ -s "$DATA/setup-code.txt" ]; then echo "No account yet. Open $(address)/setup.html#code=$(cat "$DATA/setup-code.txt")"; fi ;;
+  password)
+    cd "$DATA"
+    env -i PATH="$PATH" TERM="${TERM:-dumb}" HOME="$DATA" QNOTE_DATA_DIR="$DATA" setpriv --reuid qoqoro --regid qoqoro --init-groups "$PROGRAM/qoqoro-web" --reset-password "${@:2}" ;;
+  update) exec bash "$PROGRAM/update.sh" ;;
+  backup)
+    FILE=${2:-$PWD/qoqoro-backup-$(date +%Y%m%d-%H%M).tar.gz}
+    systemctl stop qoqoro
+    trap 'systemctl start qoqoro' EXIT
+    (umask 077; tar -czf "$FILE" -C "$(dirname "$DATA")" "$(basename "$DATA")")
+    echo "Saved: $FILE ($(du -h "$FILE" | cut -f1)). It holds your notes and your account: keep it safe." ;;
+  logs) journalctl -u qoqoro -n "${2:-60}" --no-pager ;;
+  start|stop|restart) systemctl "$1" qoqoro; echo "Done." ;;
+  uninstall)
+    read -r -p "Take QOQORO Server away from this computer? Your notes in $DATA stay. (y/n) " answer </dev/tty
+    case "$answer" in y|Y|yes) ;; *) echo "Nothing was changed."; exit 0 ;; esac
+    systemctl disable --now qoqoro 2>/dev/null || true
+    rm -f /etc/systemd/system/qoqoro.service /etc/nginx/conf.d/qoqoro.conf
+    systemctl daemon-reload
+    if command -v nginx >/dev/null && nginx -t -q 2>/dev/null; then systemctl reload nginx 2>/dev/null || true; fi
+    rm -rf /opt/qoqoro /etc/qoqoro
+    rm -f /usr/local/bin/qoqoro-server
+    echo "QOQORO Server is gone. Your notes are still in $DATA. nginx is still installed." ;;
+  *) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' ;;
+esac

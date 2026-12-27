@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=QOQORO
+GenericName=Notes, slides and diagrams
+Comment=Write notes, make slides, draw diagrams and read PDFs
+Exec=@EXEC@
+Icon=qoqoro
+Terminal=false
+Categories=Office;WordProcessor;Presentation;
+Keywords=notes;slides;diagram;spreadsheet;pdf;
+StartupWMClass=qoqoro
+Actions=quit;
+
+[Desktop Action quit]
+Name=Quit QOQORO
+Exec=@EXEC@ --quit
