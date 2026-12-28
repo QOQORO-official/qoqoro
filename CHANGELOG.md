@@ -1,5 +1,20 @@
 # What is new
 
+## 1.5.1
+
+**On the phone**
+- Notes with many tables are much quicker: a tap in a cell takes about a quarter of the work it took, the blinking
+  cursor a tenth, and a note that just lies there costs nothing.
+- Zoom in or out: the text always fits the screen, and the page no longer slides sideways. Tables with "Scrollable
+  width" first make their columns as narrow as their words allow; only what is still too wide scrolls inside the table.
+
+**Tables**
+- Borders: a new pen style, width or colour changes the selected cells at once. Press a position after that (Bottom
+  Border, Outside Borders…) or the Border Painter, and the pen is used only there.
+
+**On your website** ([qoqoro-cdn](https://github.com/QOQORO-official/qoqoro-cdn))
+- Longer notes no longer stop the embedded editor. Slides open in an embedded workspace.
+
 ## 1.5.0
 
 **Slides**

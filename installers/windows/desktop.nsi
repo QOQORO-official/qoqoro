@@ -1,6 +1,6 @@
 ; QOQORO for Windows: the installer of the Desktop and the Desktop + Server edition.
 ; For the person who runs it, without administrator rights.
-;   makensis -DEDITION="Desktop" -DSOURCE=<folder> -DOUT=<setup.exe> -DVERSION=1.5.0 -DICON=<qoqoro.ico> desktop.nsi
+;   makensis -DEDITION="Desktop" -DSOURCE=<folder> -DOUT=<setup.exe> -DVERSION=1.5.1 -DICON=<qoqoro.ico> desktop.nsi
 Unicode true
 !include MUI2.nsh
 !include LogicLib.nsh
