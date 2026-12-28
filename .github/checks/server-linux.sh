@@ -31,14 +31,9 @@ check "other users of this computer cannot read it" '! runuser -u nobody -- cat 
 check "the list of plugins is there" 'call "$site/api/plugins/catalog" | grep -q com.qoqoro.hebrew'
 $sudo systemctl restart qoqoro; for _ in $(seq 40); do curl -fs -o /dev/null $site/api/session && break; sleep .25; done
 check "it comes back after a restart" 'curl -fs $site/api/session | grep -q "\"setup\":false"'
-# The update as people do it: the installer of this repository downloads the newest release itself.
-if curl -fsIL -o /dev/null "https://github.com/${GITHUB_REPOSITORY:-QOQORO-official/qoqoro}/releases/latest/download/QOQORO-Server-Linux.tar.gz"; then
-  cp ../installers/linux/install-server.sh /tmp/install.sh; $sudo bash /tmp/install.sh --yes; $sudo qoqoro-server update
-else $sudo bash QOQORO-Server/install.sh --yes; fi
-check "an update keeps the notes and the account" '$sudo test -f /var/lib/qoqoro/Vault/First.qnote && call -H "Content-Type: application/json" -d "{\"username\":\"tester\",\"password\":\"garden chair 42\"}" $site/api/login | grep -q "\"ok\":true"'
-check "qoqoro-server says where it is" '$sudo qoqoro-server | grep -q "It is running: http"'
 # Vault & Admin → Address and nginx: the server asks, a service of root's does it. First what works, then what cannot.
-address() { call -H "Content-Type: application/json" -d "$1" $site/api/address >/dev/null; for _ in $(seq 240); do sleep 1; case "$(call $site/api/address 2>/dev/null | grep -o '"state":"[a-z]*"')" in *waiting*|*running*|*'""'|'') ;; *) break ;; esac; done; call $site/api/address; }
+# Before the update below: while this release is a pre-release, that one fetches the version before it.
+address() { call -H "Content-Type: application/json" -d "$1" $site/api/address | grep -q '"ok":true' || { echo "refused"; return; }; for _ in $(seq 240); do sleep 1; case "$(call $site/api/address 2>/dev/null | grep -o '"state":"[a-z]*"')" in *waiting*|*running*|*'""'|'') ;; *) break ;; esac; done; call $site/api/address; }
 call -H "Content-Type: application/json" -d '{"username":"tester","password":"garden chair 42"}' $site/api/login >/dev/null
 check "the admin page may set up nginx here" 'call $site/api/address | grep -q "\"helper\":true"'
 check "it does: the own network" 'address "{\"for\":\"network\"}" | grep -q "\"state\":\"done\""'
@@ -46,6 +41,12 @@ before=$($sudo cat /etc/nginx/conf.d/qoqoro.conf | sha256sum)
 check "a name that cannot have a certificate: it says so" 'address "{\"for\":\"internet\",\"domain\":\"notes.example.test\",\"agree\":true}" | tee /tmp/said.json | grep -q "\"state\":\"failed\""' || true
 [ $failed = 0 ] || tail -c 1500 /tmp/said.json
 check "…and nginx is as it was before" '[ "$($sudo cat /etc/nginx/conf.d/qoqoro.conf | sha256sum)" = "$before" ] && curl -fs $site/api/session | grep -q "\"setup\":false"'
+# The update as people do it: the installer of this repository downloads the newest release itself.
+if curl -fsIL -o /dev/null "https://github.com/${GITHUB_REPOSITORY:-QOQORO-official/qoqoro}/releases/latest/download/QOQORO-Server-Linux.tar.gz"; then
+  cp ../installers/linux/install-server.sh /tmp/install.sh; $sudo bash /tmp/install.sh --yes; $sudo qoqoro-server update
+else $sudo bash QOQORO-Server/install.sh --yes; fi
+check "an update keeps the notes and the account" '$sudo test -f /var/lib/qoqoro/Vault/First.qnote && call -H "Content-Type: application/json" -d "{\"username\":\"tester\",\"password\":\"garden chair 42\"}" $site/api/login | grep -q "\"ok\":true"'
+check "qoqoro-server says where it is" '$sudo qoqoro-server | grep -q "It is running: http"'
 check "a backup" '$sudo qoqoro-server backup /tmp/qoqoro-backup.tar.gz && $sudo tar -tzf /tmp/qoqoro-backup.tar.gz | grep -q First.qnote'
 # Some of GitHub's machines keep port 443 for a proxy of their own: https cannot be tried there.
 if [ -n "$($sudo ss -Hltn 'sport = :443')" ]; then echo "https is not tried: this machine uses port 443 itself"; $sudo ss -ltnp 'sport = :443'; else
