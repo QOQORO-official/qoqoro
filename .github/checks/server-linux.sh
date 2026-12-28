@@ -38,6 +38,8 @@ else $sudo bash QOQORO-Server/install.sh --yes; fi
 check "an update keeps the notes and the account" '$sudo test -f /var/lib/qoqoro/Vault/First.qnote && call -H "Content-Type: application/json" -d "{\"username\":\"tester\",\"password\":\"garden chair 42\"}" $site/api/login | grep -q "\"ok\":true"'
 check "qoqoro-server says where it is" '$sudo qoqoro-server | grep -q "It is running: http"'
 check "a backup" '$sudo qoqoro-server backup /tmp/qoqoro-backup.tar.gz && $sudo tar -tzf /tmp/qoqoro-backup.tar.gz | grep -q First.qnote'
+# Some of GitHub's machines keep port 443 for a proxy of their own: https cannot be tried there.
+if [ -n "$($sudo ss -Hltn 'sport = :443')" ]; then echo "https is not tried: this machine uses port 443 itself"; $sudo ss -ltnp 'sport = :443'; else
 # https with a certificate of one's own
 openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/key.pem -out /tmp/cert.pem -days 2 -subj /CN=notes.example.test -addext subjectAltName=DNS:notes.example.test 2>/dev/null
 # The installer of this repository, as "Install in a minute" fetches it. First with port 443 taken: it names the program, and what worked goes on.
@@ -57,6 +59,7 @@ check "http leads to https" '[ "$(curl -s -o /dev/null -w "%{redirect_url}" -H "
 check "signing in over https sets a Secure cookie" 'https -i -H "Origin: https://notes.example.test" -H "Content-Type: application/json" -d "{\"username\":\"tester\",\"password\":\"garden chair 42\"}" https://notes.example.test/api/login | grep -i "^set-cookie:" | grep -q Secure'
 for i in $(seq 1 30); do code=$(https -o /dev/null -w "%{http_code}" -H "Origin: https://notes.example.test" -H "Content-Type: application/json" -d '{"username":"tester","password":"guess"}' https://notes.example.test/api/login); [ "$code" = 429 ] && break; done
 check "somebody who guesses has to wait" '[ "$code" = 429 ]'
+fi
 if [ -t 0 ] || command -v script >/dev/null; then
   script -qec "$sudo qoqoro-server uninstall" /dev/null <<<'y' >/dev/null || true
   check "uninstalling leaves the notes" '[ ! -e /opt/qoqoro ] && $sudo test -f /var/lib/qoqoro/Vault/First.qnote && ! systemctl is-active --quiet qoqoro'
