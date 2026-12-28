@@ -329,9 +329,25 @@ limit_req_zone \$binary_remote_addr zone=qoqoro_signin:1m rate=30r/m;
     systemctl reload-or-restart nginx || { journalctl -u nginx -n 12 --no-pager >&2 || true; stop "nginx did not start; the lines above say why."; }
   }
   reached() { for _ in $(seq 24); do case "$(curl -sk --max-time 5 "$@" 2>/dev/null)" in *'"setup"'*) return 0 ;; esac; sleep 0.25; done; return 1; }
+  # What nginx had before: if it cannot start with the new settings, these come back and what worked goes on working.
+  BEFORE=$(mktemp); HAD_CONF=""; if [ -f "$CONF" ]; then cat "$CONF" >"$BEFORE"; HAD_CONF=1; fi
   answers() {   # answers <curl's options and address>: does QOQORO answer through nginx? A reload may have been missed; then it is started again.
-    reached "$@" || { systemctl restart nginx && reached "$@"; } ||
+    reached "$@" && return 0
+    systemctl restart nginx 2>/dev/null || { sleep 3; systemctl restart nginx 2>/dev/null || true; }
+    if ! systemctl is-active --quiet nginx; then
+      journalctl -u nginx -n 8 --no-pager >&2 || true
+      if [ -n "$HAD_CONF" ]; then cat "$BEFORE" >"$CONF"; else unlink "$CONF"; fi
+      systemctl restart nginx 2>/dev/null || true
+      stop "nginx could not start with the new settings; the lines above say why. Its old settings are back."
+    fi
+    reached "$@" ||
       warn "nginx is running, but QOQORO does not answer through it yet. See: sudo qoqoro-server logs, journalctl -u nginx"
+  }
+  free() {   # free <port>: is it nginx's to take? A program that is just leaving gets ten seconds.
+    local who=""
+    for _ in $(seq 20); do who=$(ss -Hltnp "sport = :$1" 2>/dev/null | grep -v '"nginx"' || true); [ -n "$who" ] || return 0; sleep 0.5; done
+    who=$(sed -n 's/.*users:(("\([^"]*\)".*/\1/p' <<<"$who" | sort -u | paste -sd' ' -)
+    stop "Port $1 is taken by ${who:-another program}, and https needs it. Stop that program and run this again, or let it pass $DOMAIN on to http://127.0.0.1:$APP_PORT."
   }
   if [ "$FOR" = network ]; then
     { printf '%s\n' "$HEAD"
@@ -343,6 +359,7 @@ limit_req_zone \$binary_remote_addr zone=qoqoro_signin:1m rate=30r/m;
     MAIN=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
     [ "$PORT" = 80 ] && ADDRESS="http://${MAIN:-localhost}" || ADDRESS="http://${MAIN:-localhost}:$PORT"
   else
+    free 80; free 443
     install -d -m 0755 "$ACME"
     # nginx's service does not see /tmp and people's own folders: a certificate from there is copied.
     case "$CERT" in /tmp/*|/var/tmp/*|/home/*|"$HOME"/*)
@@ -377,6 +394,7 @@ limit_req_zone \$binary_remote_addr zone=qoqoro_signin:1m rate=30r/m;
   fi
   # SELinux (Fedora, RHEL) keeps nginx from other local programs until it is told.
   if command -v getenforce >/dev/null && [ "$(getenforce)" = Enforcing ]; then setsebool -P httpd_can_network_connect 1; fi
+  unlink "$BEFORE" 2>/dev/null || true
   OPEN=$PORT; [ "$FOR" = internet ] && OPEN="80 443"
   for p in $OPEN; do
     if command -v ufw >/dev/null && ufw status 2>/dev/null | grep '^Status: active' >/dev/null; then ufw allow "$p/tcp" >/dev/null && say "The firewall (ufw) lets port $p in."; fi

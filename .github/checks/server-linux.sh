@@ -40,7 +40,15 @@ check "qoqoro-server says where it is" '$sudo qoqoro-server | grep -q "It is run
 check "a backup" '$sudo qoqoro-server backup /tmp/qoqoro-backup.tar.gz && $sudo tar -tzf /tmp/qoqoro-backup.tar.gz | grep -q First.qnote'
 # https with a certificate of one's own
 openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/key.pem -out /tmp/cert.pem -days 2 -subj /CN=notes.example.test -addext subjectAltName=DNS:notes.example.test 2>/dev/null
-$sudo bash QOQORO-Server/install.sh --yes --for internet --domain notes.example.test --cert /tmp/cert.pem --key /tmp/key.pem
+# The installer of this repository, as "Install in a minute" fetches it. First with port 443 taken: it names the program, and what worked goes on.
+cp ../installers/linux/install-server.sh /tmp/install-https.sh
+https_install() { $sudo bash /tmp/install-https.sh --yes --for internet --domain notes.example.test --cert /tmp/cert.pem --key /tmp/key.pem; }
+$sudo openssl s_server -accept 443 -cert /tmp/cert.pem -key /tmp/key.pem -quiet </dev/null >/dev/null 2>&1 & sleep 1
+said=$(https_install 2>&1 || true); echo "$said" | tail -3
+check "port 443 is taken: the installer says by whom" 'echo "$said" | grep -q "Port 443 is taken by openssl"'
+check "…and QOQORO still answers as before" 'call $site/api/session | grep -q "\"setup\":false"'
+$sudo pkill -x openssl || true; sleep 1
+https_install || { $sudo ss -ltnp; }
 https() { curl -sS --cacert /tmp/cert.pem --resolve notes.example.test:443:127.0.0.1 "$@"; }
 check "https" 'https https://notes.example.test/api/session | grep -q "\"setup\":false"'
 sleep 1

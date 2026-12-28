@@ -12,6 +12,9 @@
 - Borders: a new pen style, width or colour changes the selected cells at once. Press a position after that (Bottom
   Border, Outside Borders…) or the Border Painter, and the pen is used only there.
 
+**Server on Linux**
+- The installer waits for port 443, names the program that has it, and puts nginx's old settings back if it cannot start.
+
 **On your website** ([qoqoro-cdn](https://github.com/QOQORO-official/qoqoro-cdn))
 - Longer notes no longer stop the embedded editor. Slides open in an embedded workspace.
 
