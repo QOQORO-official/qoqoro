@@ -12,7 +12,8 @@
 #   -Port           the port for http on the network (80, or 8750 when 80 is taken)
 #   -Language       en or ja: the language of the sample notes (this computer's)
 #   -OnlyNginx      nginx only, in front of a QOQORO that already runs here (Desktop + Server)
-#   -Manage         status, a new password, update, backup, uninstall
+#   -Again          who may open it, asked again: nginx and the address change, nothing else
+#   -Manage         status, a new password, update, backup, address, uninstall
 #   -Uninstall      takes the program away; the notes stay
 [CmdletBinding()]
 param(
@@ -22,7 +23,7 @@ param(
   [int]$Port = 0,
   [string]$Username = '', [string]$PasswordFile = '',
   [ValidateSet('', 'en', 'ja')][string]$Language = '',
-  [switch]$OnlyNginx, [switch]$Manage, [switch]$Uninstall, [switch]$Update
+  [switch]$OnlyNginx, [switch]$Again, [switch]$Manage, [switch]$Uninstall, [switch]$Update
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -56,12 +57,19 @@ function Address {
   if ($ip) { $ip } else { 'localhost' }
 }
 function Answering($url) { try { (Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200 } catch { $false } }
-function Stop-Qoqoro {
-  foreach ($name in 'QOQORO Server', 'QOQORO Server nginx') {
+function Listening($port) { $line = New-Object Net.Sockets.TcpClient; try { $line.Connect('127.0.0.1', $port); $true } catch { $false } finally { $line.Close() } }
+function Taken-By($port) {   # another program than these two that listens there
+  Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue } |
+    Where-Object { -not ($_.Path -and $_.Path.StartsWith($Program, [StringComparison]::OrdinalIgnoreCase)) } | Select-Object -First 1
+}
+function Stop-Qoqoro([switch]$NginxOnly) {
+  $tasks = if ($NginxOnly) { @('QOQORO Server nginx') } else { @('QOQORO Server', 'QOQORO Server nginx') }
+  $which = if ($NginxOnly) { "Name='nginx.exe'" } else { "Name='qoqoro-web.exe' OR Name='nginx.exe'" }
+  foreach ($name in $tasks) {
     if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) { Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue }
   }
   # Only the ones of this program, by their place on the disk.
-  Get-CimInstance Win32_Process -Filter "Name='qoqoro-web.exe' OR Name='nginx.exe'" | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($Program, [StringComparison]::OrdinalIgnoreCase) } |
+  Get-CimInstance Win32_Process -Filter $which | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($Program, [StringComparison]::OrdinalIgnoreCase) } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   Start-Sleep -Milliseconds 800
 }
@@ -72,6 +80,21 @@ function Register-Program($name, $exe, $arguments, $folder, $about) {
   $who = New-ScheduledTaskPrincipal -UserId 'S-1-5-19' -LogonType ServiceAccount -RunLevel Limited
   $how = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 99 -RestartInterval (New-TimeSpan -Minutes 1)
   Register-ScheduledTask -TaskName $name -Action $action -Trigger (New-ScheduledTaskTrigger -AtStartup) -Principal $who -Settings $how -Description $about -Force | Out-Null
+}
+function Open-Door($who, $port) {   # the firewall
+  Get-NetFirewallRule -DisplayName 'QOQORO Server' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+  if ($who -notin 'network', 'internet') { return }
+  # On the home or office network: its own devices only, whatever Windows calls the network.
+  $ports = if ($who -eq 'network') { @($port) } else { @(80, 443) }
+  $from = if ($who -eq 'network') { 'LocalSubnet' } else { 'Any' }
+  New-NetFirewallRule -DisplayName 'QOQORO Server' -Description 'Lets your other devices open QOQORO' -Direction Inbound -Action Allow -Protocol TCP -LocalPort $ports -RemoteAddress $from -Profile Any | Out-Null
+}
+function Give-Back {   # nginx as it was before: what worked goes on working
+  if (-not (Test-Path "$NginxHome\conf.before\nginx.conf")) { return }
+  Stop-Qoqoro -NginxOnly
+  Copy-Item "$NginxHome\conf.before\*" "$NginxHome\conf" -Force
+  if ($kept) { Open-Door $kept.For $kept.Port }
+  if (Get-ScheduledTask -TaskName 'QOQORO Server nginx' -ErrorAction SilentlyContinue) { Start-ScheduledTask -TaskName 'QOQORO Server nginx'; Write-Host 'nginx is as it was before.' }
 }
 function Fetch-Package {
   Step 'Downloading QOQORO Server'
@@ -101,7 +124,8 @@ if ($Manage) {
   Write-Host '  2) A new username and password'
   Write-Host '  3) Update to the newest version (your notes stay)'
   Write-Host '  4) Backup: all notes and settings in one .zip on the desktop'
-  Write-Host '  5) Uninstall (your notes stay)'
+  Write-Host '  5) Address: who may open it, your network or you from anywhere (nginx)'
+  Write-Host '  6) Uninstall (your notes stay)'
   switch (Ask 'Your choice, or Enter to leave' '') {
     '1' { Stop-Qoqoro; Start-Qoqoro; Write-Host 'Done.' }
     '2' { $env:QNOTE_DATA_DIR = $Data; & "$Program\qoqoro-web.exe" --reset-password }
@@ -114,9 +138,10 @@ if ($Manage) {
         Write-Host "Saved: $file. It holds your notes and your account: keep it safe."
       } finally { Start-Qoqoro }
     }
-    '5' { $Uninstall = $true }
+    '5' { $Again = $true }
+    '6' { $Uninstall = $true }
   }
-  if (-not $Update -and -not $Uninstall) { exit 0 }
+  if (-not $Update -and -not $Uninstall -and -not $Again) { exit 0 }
 }
 if ($Uninstall) {
   if (-not $Yes -and -not (Agree "Take QOQORO Server away from this computer? Your notes in $Data stay.")) { Write-Host 'Nothing was changed.'; exit 0 }
@@ -129,12 +154,20 @@ if ($Uninstall) {
   exit 0
 }
 
+if ($Again) {
+  if (-not (Test-Path "$Program\qoqoro-web.exe")) { Stop-Here 'QOQORO Server is not installed here.' }
+  if ($Yes -and -not $For) { Stop-Here '-Again -Yes needs an answer too: -For network, internet or this-computer. Nothing was changed.' }
+  $OnlyNginx = $true
+}
+
 # -- what the last installation was told; an update asks nothing again --
-if (Test-Path $Answers) {
-  $kept = Get-Content $Answers -Raw | ConvertFrom-Json
-  if (-not $For) { $For = $kept.For }
-  if (-not $Domain) { $Domain = $kept.Domain }
-  if (-not $CertFile) { $CertFile = $kept.CertFile; $KeyFile = $kept.KeyFile }
+$kept = if (Test-Path $Answers) { Get-Content $Answers -Raw | ConvertFrom-Json } else { $null }
+if ($kept) {
+  if (-not $Again) {
+    if (-not $For) { $For = $kept.For }
+    if (-not $Domain) { $Domain = $kept.Domain }
+    if (-not $CertFile) { $CertFile = $kept.CertFile; $KeyFile = $kept.KeyFile }
+  }
   if (-not $Port) { $Port = [int]$kept.Port }
 }
 $Here = $PSScriptRoot
@@ -155,19 +188,19 @@ if (-not $For) {
     switch (Ask 'Your choice' '1') { '1' { $For = 'network' } '2' { $For = 'internet' } '3' { $For = 'this-computer' } default { Stop-Here 'Please answer 1, 2 or 3.' } }
   }
 }
-if ($OnlyNginx -and $For -eq 'this-computer') { Stop-Here 'nginx is for other devices: choose network or internet.' }
+if ($OnlyNginx -and -not $Again -and $For -eq 'this-computer') { Stop-Here 'nginx is for other devices: choose network or internet.' }
 if ($For -eq 'internet') {
-  if (-not $Domain -and -not $Yes) { $Domain = Ask 'The domain name, e.g. notes.example.org' '' }
+  if (-not $Domain -and -not $Yes) { $Domain = Ask 'The domain name, e.g. notes.example.org' "$($kept.Domain)" }
   $Domain = ($Domain -replace '^https?://', '' -replace '/.*$', '').ToLowerInvariant()
   if ($Domain -notmatch '^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$') { Stop-Here "That is not a domain name: '$Domain'" }
   if (-not $CertFile -and -not $Yes) {
     Write-Host 'https needs a certificate for that name: two PEM files. How to get one for free is in docs/server.md on GitHub.'
-    $CertFile = (Ask 'The certificate file (fullchain.pem)' '').Trim('"'); $KeyFile = (Ask 'Its key file (privkey.pem)' '').Trim('"')
+    $same = $kept -and $kept.Domain -eq $Domain
+    $CertFile = "$(Ask 'The certificate file (fullchain.pem)' $(if ($same) { $kept.CertFile } else { '' }))".Trim('"'); $KeyFile = "$(Ask 'Its key file (privkey.pem)' $(if ($same) { $kept.KeyFile } else { '' }))".Trim('"')
   }
   if (-not ($CertFile -and $KeyFile -and (Test-Path $CertFile) -and (Test-Path $KeyFile))) { Stop-Here 'https needs a certificate: -CertFile and -KeyFile, two PEM files that exist. Nothing was changed.' }
   foreach ($wanted in 80, 443) {
-    $other = Get-NetTCPConnection -LocalPort $wanted -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue } |
-      Where-Object { -not ($_.Path -and $_.Path.StartsWith($Program, [StringComparison]::OrdinalIgnoreCase)) } | Select-Object -First 1
+    $other = Taken-By $wanted
     if ($other) {
       $hint = if ($other.Id -eq 4) { 'That is Windows'' own web server IIS or something that uses it. To stop IIS: Stop-Service W3SVC; Set-Service W3SVC -StartupType Disabled' } else { 'Stop that program first.' }
       Stop-Here "Port $wanted, which https needs, is taken by $($other.ProcessName). $hint Nothing was changed."
@@ -175,7 +208,7 @@ if ($For -eq 'internet') {
   }
 }
 
-Stop-Qoqoro
+if (-not $Again) { Stop-Qoqoro }   # -Again: QOQORO goes on, and nginx until its new settings are known to be good
 New-Item -ItemType Directory -Force $Root, $Data | Out-Null
 # Notes, account and settings: for the system, administrators and the account the server runs as; nobody else.
 # The folder says who; everything in it follows the folder.
@@ -217,8 +250,11 @@ if (-not $OnlyNginx) {
 
 # -- nginx in front of it --
 $address = "http://localhost:$AppPort"
-Get-NetFirewallRule -DisplayName 'QOQORO Server' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-if ($For -ne 'this-computer') {
+if ($For -eq 'this-computer') {
+  Stop-Qoqoro -NginxOnly
+  Unregister-ScheduledTask -TaskName 'QOQORO Server nginx' -Confirm:$false -ErrorAction SilentlyContinue
+  Open-Door $For
+} else {
   Step 'nginx'
   $exe = "$Program\nginx\nginx.exe"
   $wanted = $KnownNginx
@@ -242,7 +278,8 @@ if ($For -ne 'this-computer') {
   }
   New-Item -ItemType Directory -Force "$NginxHome\conf", "$NginxHome\logs", "$NginxHome\temp" | Out-Null
   Copy-Item "$Program\nginx\mime.types" "$NginxHome\conf\mime.types" -Force
-  if ($For -eq 'network' -and -not $Port) { $Port = if (Get-NetTCPConnection -LocalPort 80 -State Listen -ErrorAction SilentlyContinue) { 8750 } else { 80 } }
+  if (Test-Path "$NginxHome\conf\nginx.conf") { New-Item -ItemType Directory -Force "$NginxHome\conf.before" | Out-Null; Copy-Item "$NginxHome\conf\*" "$NginxHome\conf.before" -Force }
+  if ($For -eq 'network' -and -not $Port) { $Port = if (Taken-By 80) { 8750 } else { 80 } }
   $rules = @"
         client_max_body_size 512m;
         gzip on;
@@ -277,12 +314,10 @@ if ($For -ne 'this-computer') {
 "@
   if ($For -eq 'network') {
     $server = "    server {`n        listen $Port default_server;`n        server_name _;`n$rules`n    }"
-    $ports = @($Port)
     $address = if ($Port -eq 80) { "http://$(Address)" } else { "http://$(Address):$Port" }
   } else {
     Copy-Item $CertFile "$NginxHome\conf\certificate.pem" -Force; Copy-Item $KeyFile "$NginxHome\conf\key.pem" -Force
     $server = "    server {`n        listen 80;`n        server_name $Domain;`n        return 301 https://`$host`$request_uri;`n    }`n    server {`n        listen 443 ssl;`n        http2 on;`n        server_name $Domain;`n        ssl_certificate certificate.pem;`n        ssl_certificate_key key.pem;`n        ssl_protocols TLSv1.2 TLSv1.3;`n        add_header Strict-Transport-Security `"max-age=31536000`" always;`n$rules`n    }"
-    $ports = @(80, 443)
     $address = "https://$Domain"
   }
   $conf = "# Written by QOQORO Server's installer, and written again by an update.`nworker_processes 1;`nevents { worker_connections 1024; }`nhttp {`n    include mime.types;`n    default_type application/octet-stream;`n    server_tokens off;`n    access_log off;`n    limit_req_zone `$binary_remote_addr zone=qoqoro_signin:1m rate=30r/m;`n$server`n}`n"
@@ -292,24 +327,22 @@ if ($For -ne 'this-computer') {
   $said = & $exe -p $prefix -t 2>&1 | ForEach-Object { "$_" } | Out-String
   $fine = $LASTEXITCODE -eq 0
   $ErrorActionPreference = 'Stop'
-  if (-not $fine) { Write-Host $said; Stop-Here 'nginx does not accept its settings; the lines above say why.' }
+  if (-not $fine) { Write-Host $said; Give-Back; Stop-Here 'nginx does not accept its settings; the lines above say why.' }
+  Stop-Qoqoro -NginxOnly
   Register-Program 'QOQORO Server nginx' $exe "-p `"$prefix`"" $NginxHome 'The web server in front of QOQORO Server'
   Start-ScheduledTask -TaskName 'QOQORO Server nginx'
-  # On the home or office network: its own devices only, whatever Windows calls the network.
-  $from = if ($For -eq 'network') { 'LocalSubnet' } else { 'Any' }
-  New-NetFirewallRule -DisplayName 'QOQORO Server' -Description 'Lets your other devices open QOQORO' -Direction Inbound -Action Allow -Protocol TCP -LocalPort $ports -RemoteAddress $from -Profile Any | Out-Null
-  $check = if ($For -eq 'network') { "http://localhost:$Port/api/session" } else { '' }
-  if ($check) {
-    $up = $false
-    for ($i = 0; $i -lt 40 -and -not $up; $i++) { $up = Answering $check; if (-not $up) { Start-Sleep -Milliseconds 300 } }
-    if (-not $up) { if (Test-Path "$NginxHome\logs\error.log") { Get-Content "$NginxHome\logs\error.log" -Tail 15 }; Stop-Here "nginx was started but does not answer at $check. The lines above say why." }
-  }
+  Open-Door $For $Port
+  $up = $false
+  for ($i = 0; $i -lt 40 -and -not $up; $i++) { $up = if ($For -eq 'network') { Answering "http://localhost:$Port/api/session" } else { Listening 443 }; if (-not $up) { Start-Sleep -Milliseconds 300 } }
+  if (-not $up) { if (Test-Path "$NginxHome\logs\error.log") { Get-Content "$NginxHome\logs\error.log" -Tail 15 }; Give-Back; Stop-Here 'nginx was started but does not answer. The lines above say why.' }
 }
 
 @{ For = $For; Domain = $Domain; CertFile = $CertFile; KeyFile = $KeyFile; Port = $Port; Address = $address } | ConvertTo-Json | Set-Content $Answers -Encoding UTF8
-if (-not $OnlyNginx) {
-  $menu = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'
+$menu = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'
+if ($Again -or -not $OnlyNginx) {
   Set-Content (Join-Path $menu 'QOQORO Server.url') -Encoding ASCII -Value @('[InternetShortcut]', "URL=$address", "IconFile=$Program\qoqoro-web.exe", 'IconIndex=0')
+}
+if (-not $OnlyNginx) {
   $shell = New-Object -ComObject WScript.Shell
   $link = $shell.CreateShortcut((Join-Path $menu 'Look after QOQORO Server.lnk'))
   $link.TargetPath = "$Program\Install QOQORO Server.bat"; $link.Arguments = '-Manage'; $link.WorkingDirectory = $Program; $link.IconLocation = "$Program\qoqoro-web.exe,0"
@@ -324,5 +357,5 @@ if (-not $OnlyNginx) {
     Write-Host "Directly: $address/setup.html#code=$code"
   }
   Write-Host "Your notes: $Data"
-  Write-Host 'Later: Start menu, Look after QOQORO Server (new password, update, backup, uninstall)'
+  Write-Host 'Later: Start menu, Look after QOQORO Server (new password, update, backup, address, uninstall)'
 }

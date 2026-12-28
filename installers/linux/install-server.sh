@@ -22,13 +22,15 @@
 #   --password-file FILE     its password, the first line of FILE (- reads it from the keyboard or a pipe)
 #   --language en|ja         the language of the sample notes (this computer's)
 #   --only-nginx             nginx only, in front of a QOQORO that already runs here (Desktop + Server)
+#   --again                  ask again who may open it, whatever was answered last time
 set -euo pipefail
 umask 022
 
 REPO=QOQORO-official/qoqoro
 PROGRAM=/opt/qoqoro DATA=/var/lib/qoqoro SETTINGS=/etc/qoqoro ACME=/var/lib/qoqoro-acme
+ASKED=/var/lib/qoqoro-address      # what the admin page asked for, how it went, and the address now
 APP_PORT=49327
-FOR="" DOMAIN="" EMAIL="" AGREE="" CERT="" KEY="" PORT="" USERNAME="" PASSWORD_FILE="" YES="" ONLY_NGINX=""
+FOR="" DOMAIN="" EMAIL="" AGREE="" CERT="" KEY="" PORT="" USERNAME="" PASSWORD_FILE="" YES="" ONLY_NGINX="" AGAIN=""
 SPEAKS=${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}
 [ -n "$SPEAKS" ] || SPEAKS=$(sed -n 's/^LANG=//p' /etc/default/locale /etc/locale.conf 2>/dev/null | tr -d '"' | head -1 || true)
 
@@ -42,6 +44,7 @@ while [ $# -gt 0 ]; do
     --yes|-y) YES=1 ;;
     --agree-tos) AGREE=1 ;;
     --only-nginx) ONLY_NGINX=1 ;;
+    --again) AGAIN=1 ;;
     --for|--domain|--email|--cert|--key|--port|--username|--password-file|--language)
       [ $# -ge 2 ] || stop "$1 needs a value"
       case "$1" in
@@ -64,11 +67,11 @@ command -v systemctl >/dev/null && [ -d /run/systemd/system ] || stop "This Linu
 KEYBOARD=/dev/tty
 [ -z "$YES" ] && ! { : <"$KEYBOARD"; } 2>/dev/null && stop "There is no keyboard to answer questions. Use --yes and the options (--help)."
 ask() {  # ask VARIABLE "question" "default"
-  local answer
-  read -r -p "$2${3:+ [$3]}: " answer <"$KEYBOARD"
-  printf -v "$1" '%s' "${answer:-$3}"
+  local typed      # a name of its own: a caller's variable called the same would stay empty
+  read -r -p "$2${3:+ [$3]}: " typed <"$KEYBOARD"
+  printf -v "$1" '%s' "${typed:-$3}"
 }
-agree() { local answer; ask answer "$1 (y/n)" "${2:-n}"; case "$answer" in y|Y|yes|Yes|YES) return 0 ;; esac; return 1; }
+agree() { local answer=""; ask answer "$1 (y/n)" "${2:-n}"; case "$answer" in y|Y|yes|Yes|YES) return 0 ;; esac; return 1; }
 
 # ── the package: beside this script, or downloaded and checked ──
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || echo /nowhere)
@@ -123,7 +126,7 @@ if [ -z "$ONLY_NGINX" ]; then
 fi
 
 # What the last installation was told; an update asks nothing again.
-if [ -f "$SETTINGS/install.conf" ]; then
+if [ -f "$SETTINGS/install.conf" ] && [ -z "$AGAIN" ]; then
   while IFS='=' read -r name value; do
     case "$name" in FOR|DOMAIN|EMAIL|CERT|KEY|PORT) [ -n "${!name}" ] || printf -v "$name" '%s' "$value" ;; esac
   done <"$SETTINGS/install.conf"
@@ -143,7 +146,7 @@ if [ -z "$FOR" ]; then
   fi
 fi
 case "$FOR" in network|internet|this-computer) ;; *) stop "--for is network, internet or this-computer" ;; esac
-[ -n "$ONLY_NGINX" ] && [ "$FOR" = this-computer ] && stop "nginx is for other devices: choose network or internet."
+[ -n "$ONLY_NGINX" ] && [ -z "$AGAIN" ] && [ "$FOR" = this-computer ] && stop "nginx is for other devices: choose network or internet."
 if [ "$FOR" = internet ]; then
   if [ -z "$DOMAIN" ] && [ -z "$YES" ]; then
     say ""; say "Your domain name must already lead to this computer (a DNS record of type A with its address)."
@@ -162,7 +165,7 @@ if [ "$FOR" = internet ]; then
   [ -z "$CERT" ] || { CERT=$(readlink -f "$CERT") KEY=$(readlink -f "$KEY"); }
 fi
 if [ "$FOR" = network ] && [ -z "$YES" ] && [ -z "${UPDATE:-}" ]; then
-  MAIN=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
+  MAIN=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1 || true)
   case "$MAIN" in
     ""|10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*) ;;
     *) warn "This computer is directly on the internet ($MAIN). Without a domain name the connection is not encrypted: others on the way could read your password and your notes."
@@ -238,6 +241,34 @@ WantedBy=multi-user.target
 UNIT
   install -m 0755 "$PROGRAM/qoqoro-server" /usr/local/bin/qoqoro-server
 
+  # The admin page's "Address and nginx": the server leaves a line, and this service (as root) does what this
+  # installer does with nginx. See address.sh.
+  if [ -f /etc/systemd/system/qoqoro-address.path ] && ! systemctl is-enabled --quiet qoqoro-address.path; then unlink "$ASKED/ready" 2>/dev/null || true      # switched off by hand
+  elif [ -f "$PROGRAM/address.sh" ]; then
+    cat >/etc/systemd/system/qoqoro-address.service <<UNIT
+[Unit]
+Description=QOQORO Server: nginx and the certificate, as asked on its admin page
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $PROGRAM/address.sh
+UNIT
+    cat >/etc/systemd/system/qoqoro-address.path <<UNIT
+[Unit]
+Description=QOQORO Server: waits for a request of its admin page
+
+[Path]
+PathExists=$DATA/address-request
+Unit=qoqoro-address.service
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+    install -d -m 0755 -o root -g root "$ASKED"; : >"$ASKED/ready"
+    systemctl daemon-reload
+    systemctl enable --quiet --now qoqoro-address.path || warn "The admin page cannot change nginx on this Linux; sudo qoqoro-server address can."
+  fi
+
   # ── the owner's account ──
   has_account() { [ -f "$DATA/settings.json" ] && grep -Eq '"username" *: *"[^"]' "$DATA/settings.json"; }
   as_qoqoro() { (cd "$DATA" && env -i PATH="$PATH" TERM="${TERM:-dumb}" HOME="$DATA" QNOTE_DATA_DIR="$DATA" QOQORO_LANGUAGE="$SPEAKS" setpriv --reuid qoqoro --regid qoqoro --init-groups "$PROGRAM/qoqoro-web" "$@"); }
@@ -261,6 +292,12 @@ fi
 
 # ── nginx in front of it ──
 ADDRESS="http://localhost:$APP_PORT"
+# Open to nobody else any more: this installer's file for nginx goes. One that somebody wrote by hand stays.
+if [ "$FOR" = this-computer ] && grep -qs '^# QOQORO Server\. Written by its installer' /etc/nginx/conf.d/qoqoro.conf; then
+  step "nginx: closed for other devices"
+  unlink /etc/nginx/conf.d/qoqoro.conf
+  if nginx -t -q 2>/dev/null; then systemctl reload nginx || true; fi
+fi
 if [ "$FOR" != this-computer ]; then
   step "nginx"
   systemctl enable --quiet nginx 2>/dev/null || true
@@ -328,6 +365,8 @@ limit_req_zone \$binary_remote_addr zone=qoqoro_signin:1m rate=30r/m;
     nginx -t -q 2>/tmp/qoqoro-nginx-$$ || { cat "/tmp/qoqoro-nginx-$$" >&2; stop "nginx does not accept its settings; the lines above say why."; }
     systemctl reload-or-restart nginx || { journalctl -u nginx -n 12 --no-pager >&2 || true; stop "nginx did not start; the lines above say why."; }
   }
+  # …also when something later goes wrong, for example the check of the certificate.
+  give_back() { if [ -n "$HAD_CONF" ]; then cat "$BEFORE" >"$CONF"; else unlink "$CONF" 2>/dev/null || true; fi; nginx -t -q 2>/dev/null && systemctl reload-or-restart nginx || true; }
   reached() { for _ in $(seq 24); do case "$(curl -sk --max-time 5 "$@" 2>/dev/null)" in *'"setup"'*) return 0 ;; esac; sleep 0.25; done; return 1; }
   # What nginx had before: if it cannot start with the new settings, these come back and what worked goes on working.
   BEFORE=$(mktemp); HAD_CONF=""; if [ -f "$CONF" ]; then cat "$CONF" >"$BEFORE"; HAD_CONF=1; fi
@@ -356,13 +395,13 @@ limit_req_zone \$binary_remote_addr zone=qoqoro_signin:1m rate=30r/m;
     [ -f /proc/net/if_inet6 ] || sed -i '/listen \[::\]/d' "$CONF"
     restart_nginx
     answers "http://127.0.0.1:$PORT/api/session"
-    MAIN=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
+    MAIN=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1 || true)
     [ "$PORT" = 80 ] && ADDRESS="http://${MAIN:-localhost}" || ADDRESS="http://${MAIN:-localhost}:$PORT"
   else
     free 80; free 443
     install -d -m 0755 "$ACME"
     # nginx's service does not see /tmp and people's own folders: a certificate from there is copied.
-    case "$CERT" in /tmp/*|/var/tmp/*|/home/*|"$HOME"/*)
+    case "$CERT" in /tmp/*|/var/tmp/*|/home/*|"${HOME:-/root}"/*)
       install -d -m 0755 "$SETTINGS"; install -d -m 0700 "$SETTINGS/tls"
       install -m 0644 "$CERT" "$SETTINGS/tls/cert.pem"; install -m 0600 "$KEY" "$SETTINGS/tls/key.pem"
       CERT=$SETTINGS/tls/cert.pem KEY=$SETTINGS/tls/key.pem
@@ -371,14 +410,25 @@ limit_req_zone \$binary_remote_addr zone=qoqoro_signin:1m rate=30r/m;
     door() {   # port 80: the certificate's check, and everybody else to https
       printf 'server {\n    listen 80;\n    listen [::]:80;\n    server_name %s;\n    location ^~ /.well-known/acme-challenge/ { root %s; default_type text/plain; }\n    location / { return 301 https://$host$request_uri; }\n}\n' "$DOMAIN" "$ACME"
     }
+    served() {   # does nginx hand out the files of the check already? A failed check counts: Let's Encrypt allows five in an hour.
+      # Four times in a row: after a reload the old workers of nginx still answer for a moment.
+      local file=.well-known/acme-challenge/qoqoro-$$ good=0
+      install -d -m 0755 "$ACME/.well-known/acme-challenge"; echo yes >"$ACME/$file"
+      for _ in $(seq 32); do
+        if [ "$(curl -s --max-time 5 --resolve "$DOMAIN:80:127.0.0.1" "http://$DOMAIN/$file" || true)" = yes ]; then good=$((good + 1)); else good=0; fi
+        [ $good -lt 4 ] || break; sleep 0.25
+      done
+      unlink "$ACME/$file"; [ $good -ge 4 ]
+    }
     if [ -z "$CERT" ] && [ ! -f "/etc/letsencrypt/live/$DOMAIN/fullchain.pem" ]; then
       step "The certificate for $DOMAIN"
       { printf '%s\n' "$HEAD"; door; } >"$CONF"
       [ -f /proc/net/if_inet6 ] || sed -i '/listen \[::\]/d' "$CONF"
       restart_nginx
+      served || { systemctl restart nginx || true; served; } || { give_back; stop "nginx does not hand out files for $DOMAIN. Does another web site of this nginx have that name? nginx is as it was before."; }
       MAIL=(--register-unsafely-without-email); [ -z "$EMAIL" ] || MAIL=(-m "$EMAIL" --no-eff-email)
       certbot certonly --webroot -w "$ACME" -d "$DOMAIN" --non-interactive --agree-tos "${MAIL[@]}" --deploy-hook "systemctl reload nginx" ||
-        stop "Let's Encrypt could not check that $DOMAIN leads to this computer. Does its DNS record point here, and is port 80 open in your router or your provider's firewall? Then run this again."
+        { give_back; stop "Let's Encrypt could not check that $DOMAIN leads to this computer. Does its DNS record point here, and is port 80 open in your router or your provider's firewall? Then try again. nginx is as it was before."; }
     fi
     FULL=${CERT:-/etc/letsencrypt/live/$DOMAIN/fullchain.pem} PRIVATE=${KEY:-/etc/letsencrypt/live/$DOMAIN/privkey.pem}
     H2=" http2" H2LINE=""
@@ -405,6 +455,7 @@ fi
 install -d -m 0755 "$SETTINGS"
 { for name in FOR DOMAIN EMAIL CERT KEY PORT; do printf '%s=%s\n' "$name" "${!name}"; done; printf 'ADDRESS=%s\n' "$ADDRESS"; } >"$SETTINGS/install.conf"
 chmod 0600 "$SETTINGS/install.conf"
+if [ -d "$ASKED" ]; then printf 'FOR=%s\nDOMAIN=%s\nADDRESS=%s\n' "$FOR" "$DOMAIN" "$ADDRESS" >"$ASKED/now"; chmod 0644 "$ASKED/now"; fi
 
 step "Done. QOQORO is at $ADDRESS"
 if [ -z "$ONLY_NGINX" ]; then
@@ -413,5 +464,5 @@ if [ -z "$ONLY_NGINX" ]; then
     say "Directly: $ADDRESS/setup.html#code=$(cat "$DATA/setup-code.txt" 2>/dev/null || true)"
   fi
   say "Your notes: $DATA"
-  say "Later: sudo qoqoro-server update | password | backup | logs | uninstall"
+  say "Later: sudo qoqoro-server update | password | address | backup | logs | uninstall"
 fi

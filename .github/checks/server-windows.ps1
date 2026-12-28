@@ -57,6 +57,15 @@ if (Test-Path $openssl) {
   & .\QOQORO-Server\install-server.ps1 -Yes -For internet -Domain notes.example.test -CertFile (Resolve-Path cert.pem).Path -KeyFile (Resolve-Path key.pem).Path
   Start-Sleep 2
   Check 'https' { (curl.exe -sS --insecure --resolve notes.example.test:443:127.0.0.1 https://notes.example.test/api/session) -match '"setup":false' }
+  # Look after QOQORO Server, Address: first one that cannot work, then back to the own network.
+  Set-Content broken.pem 'not a certificate' -Encoding ASCII
+  $ps = (Get-Process -Id $PID).Path; $script = (Resolve-Path .\QOQORO-Server\install-server.ps1).Path
+  & $ps -NoProfile -ExecutionPolicy Bypass -File $script -Again -Yes -For internet -Domain other.example.test -CertFile (Resolve-Path broken.pem).Path -KeyFile (Resolve-Path key.pem).Path
+  Check 'an address that does not work is refused' { $LASTEXITCODE -eq 1 }
+  Start-Sleep 2
+  Check '...and the old one still answers' { (curl.exe -sS --insecure --resolve notes.example.test:443:127.0.0.1 https://notes.example.test/api/session) -match '"setup":false' }
+  & $ps -NoProfile -ExecutionPolicy Bypass -File $script -Again -Yes -For network
+  Check 'back to the own network' { (Invoke-WebRequest "$site/api/session" -UseBasicParsing).Content -match '"setup":false' -and (Get-NetFirewallRule -DisplayName 'QOQORO Server' | Get-NetFirewallAddressFilter).RemoteAddress -eq 'LocalSubnet' }
 }
 Get-Content "$env:ProgramData\QOQORO-Server\qoqoro.log" -Tail 5 -ErrorAction SilentlyContinue
 & .\QOQORO-Server\install-server.ps1 -Uninstall -Yes

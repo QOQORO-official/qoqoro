@@ -73,11 +73,13 @@ sudo bash install.sh
 ```
 It asks who may open it (your home network, or everywhere at a domain name with a free https certificate)
 and for your username and password. nginx, the service and the firewall are set up for you.
-Later: `sudo qoqoro-server update | password | backup | logs | uninstall`.
+A domain name of your own can also wait: in the browser, **Vault & Admin → Address and nginx** sets up nginx and the
+certificate whenever you like.
+Later: `sudo qoqoro-server update | password | address | backup | logs | uninstall`.
 
 ### Server on Windows
 Unpack the `.zip` and double-click **Install QOQORO Server.bat**. Same questions, same result, with a
-"Look after QOQORO Server" entry in the Start menu.
+"Look after QOQORO Server" entry in the Start menu (new password, update, backup, address).
 
 More about both, https, backups and settings: [docs/server.md](docs/server.md).
 

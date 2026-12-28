@@ -15,9 +15,12 @@ LATER
   Linux     sudo qoqoro-server               is it running, and where
             sudo qoqoro-server update        the newest version; the notes stay
             sudo qoqoro-server password      a new username and password
+            sudo qoqoro-server address       your network only, or everywhere with https
             sudo qoqoro-server backup        everything in one file
             sudo qoqoro-server uninstall     the notes stay
   Windows   Start menu, "Look after QOQORO Server"
+  Browser   three dots at the top right, Vault & Admin: the vault, your account and,
+            on Linux, the address (nginx and the certificate)
 
 YOUR NOTES
   Linux     /var/lib/qoqoro

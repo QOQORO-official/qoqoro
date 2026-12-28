@@ -70,7 +70,8 @@ sudo bash install.sh
 ```
 誰が開けるか（家のネットワークだけ、または独自ドメインとhttpsでどこからでも）と、ユーザー名、パスワードを
 聞かれます。nginx、自動起動、ファイアウォールは自動で設定されます。
-あとから：`sudo qoqoro-server update | password | backup | logs | uninstall`
+独自ドメインは、あとからでも大丈夫です。ブラウザーの **保管庫と管理 → アドレスとnginx** で、nginxと証明書を設定できます。
+あとから：`sudo qoqoro-server update | password | address | backup | logs | uninstall`
 
 ### Windowsのサーバー
 `.zip` を展開して **Install QOQORO Server.bat** をダブルクリックします。あとからの管理は、スタートメニューの

@@ -47,6 +47,20 @@ leaves your home.
   server and the devices, choose *Only this computer* in QOQORO's installer, then
   `tailscale serve --bg 49327`. Your notes are at `https://<computer>.<your-tailnet>.ts.net`.
 
+## Change the address later
+
+You installed it for your home network, and now you want your notes everywhere? Nothing is installed again.
+
+- **In the browser** (Linux): the three dots at the top right → **Vault & Admin** → **Address and nginx**. Choose who
+  may open QOQORO, type the domain name, press **Does it lead here?**, then **Set it up**. A minute or two later QOQORO
+  is at the new address, with https. If it does not work, the page says why, and nginx is as it was before.
+- **In a terminal** (Linux): `sudo qoqoro-server address`.
+- **Windows**: Start menu → **Look after QOQORO Server** → 5.
+
+The server may not touch nginx itself. It leaves a request of one line, and a small service of the installer
+(`qoqoro-address`, as root) checks it and runs the installer's own steps. You do not want that service?
+`sudo systemctl disable --now qoqoro-address.path` switches it off, also for later updates.
+
 ## Another web server in front
 
 Leave the installer's nginx out (*Only this computer*) and forward to `http://127.0.0.1:49327`. Pass on:

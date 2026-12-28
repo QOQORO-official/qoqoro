@@ -2,6 +2,7 @@
 # qoqoro-server: looks after the QOQORO Server on this computer.
 #   sudo qoqoro-server              is it running, and where
 #   sudo qoqoro-server password     a new username and password
+#   sudo qoqoro-server address      who may open it: your network, or everywhere at a domain name (nginx, https)
 #   sudo qoqoro-server update       the newest version; your notes stay as they are
 #   sudo qoqoro-server backup       a copy of all notes and settings in one file
 #   sudo qoqoro-server logs         what it said last
@@ -21,6 +22,7 @@ case "${1:-status}" in
   password)
     cd "$DATA"
     env -i PATH="$PATH" TERM="${TERM:-dumb}" HOME="$DATA" QNOTE_DATA_DIR="$DATA" setpriv --reuid qoqoro --regid qoqoro --init-groups "$PROGRAM/qoqoro-web" --reset-password "${@:2}" ;;
+  address) exec bash "$PROGRAM/install.sh" --only-nginx --again "${@:2}" ;;
   update) exec bash "$PROGRAM/update.sh" ;;
   backup)
     FILE=${2:-$PWD/qoqoro-backup-$(date +%Y%m%d-%H%M).tar.gz}
@@ -33,11 +35,11 @@ case "${1:-status}" in
   uninstall)
     read -r -p "Take QOQORO Server away from this computer? Your notes in $DATA stay. (y/n) " answer </dev/tty
     case "$answer" in y|Y|yes) ;; *) echo "Nothing was changed."; exit 0 ;; esac
-    systemctl disable --now qoqoro 2>/dev/null || true
-    rm -f /etc/systemd/system/qoqoro.service /etc/nginx/conf.d/qoqoro.conf
+    systemctl disable --now qoqoro-address.path qoqoro 2>/dev/null || true
+    rm -f /etc/systemd/system/qoqoro.service /etc/systemd/system/qoqoro-address.service /etc/systemd/system/qoqoro-address.path /etc/nginx/conf.d/qoqoro.conf
     systemctl daemon-reload
     if command -v nginx >/dev/null && nginx -t -q 2>/dev/null; then systemctl reload nginx 2>/dev/null || true; fi
-    rm -rf /opt/qoqoro /etc/qoqoro
+    rm -rf /opt/qoqoro /etc/qoqoro /var/lib/qoqoro-address
     rm -f /usr/local/bin/qoqoro-server
     echo "QOQORO Server is gone. Your notes are still in $DATA. nginx is still installed." ;;
   *) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' ;;

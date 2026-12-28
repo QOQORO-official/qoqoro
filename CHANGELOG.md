@@ -1,5 +1,33 @@
 # What is new
 
+## 1.5.2
+
+**Server**
+- Vault & Admin has a new part, **Address and nginx**: choose who may open QOQORO, type your domain name, and a Linux
+  server sets up nginx and a free certificate by itself. In a terminal: `sudo qoqoro-server address`. On Windows: Look
+  after QOQORO Server → 5. If the new address does not work, the old one stays.
+- "Import .zip" works on a server too, and Japanese file names in it stay as they are. A vault may have a Japanese name.
+
+**Server, repaired**
+- The Linux installer stopped at every yes-or-no question ("answer: unbound variable"): on a computer directly on the
+  internet, and before the certificate for a domain name. It also stopped without a word where there was no network.
+
+**Android**
+- PDFs with a space in their name, or in the name of their folder, open again in QoReader.
+
+**Reading and quoting**
+- The list of references follows APA 7, IEEE and Chicago, and the citations in the text change with it. It is written in
+  the font of the note.
+- The library shows whole titles, without signs like `<i>` in them, and finds the author of a book by its ISBN.
+- The same citation can be followed twice in a row. The lists of a PDF's marks open again.
+
+**Writing**
+- The height of a table row stays after saving. A picture after a table at the end of a note is accepted.
+- Board, calendar, timeline and chart start from the menu of every table.
+- What you type behind a link, or after pressing a button, looks like the rest of your text.
+- The Sheet Editor is empty in a new note.
+- "Save to server" is called "Save to vault".
+
 ## 1.5.1
 
 **On the phone**
