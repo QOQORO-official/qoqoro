@@ -1,7 +1,7 @@
 <p align="center">
 <a href="https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Desktop-Windows-Setup.exe"><img src="docs/buttons/windows-ja.svg" alt="ダウンロード Windows" height="52"></a>
 <a href="https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Desktop-Linux.deb"><img src="docs/buttons/linux-ja.svg" alt="ダウンロード Linux" height="52"></a>
-<a href="https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Android.apk"><img src="docs/buttons/android-ja.svg" alt="ダウンロード Android" height="52"></a>
+<a href="https://play.google.com/store/apps/details?id=com.qoqorokaku.myapp"><img src="docs/buttons/android-ja.svg" alt="Google Playでダウンロード" height="52"></a>
 <a href="#ダウンロード"><img src="docs/buttons/server-ja.svg" alt="ダウンロード Server" height="52"></a>
 </p>
 
@@ -44,10 +44,7 @@
 | **Desktop + Server**<br>同じものを、家のスマホやタブレットからも | [セットアップ](https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Combo-Windows-Setup.exe) ・ [ポータブル版 .zip](https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Combo-Windows.zip) | [.deb](https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Combo-Linux.deb) ・ [.tar.gz](https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Combo-Linux.tar.gz) |
 | **Server**<br>自宅サーバーやVPSに。すべての端末から | [.zip](https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Server-Windows.zip) | [.tar.gz](https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Server-Linux.tar.gz) |
 
-**Android：** [Google Play](https://play.google.com/store/apps/details?id=com.qoqorokaku.myapp) または
-[.apk](https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Android.apk)。
-2つは署名が違うため、互いに上書き更新できません。**切り替える前に保管庫を書き出してください**
-（スタート画面 → Open → Export）。アプリを削除すると、アプリ内のデータも消えます。
+**Android：** [Google Play](https://play.google.com/store/apps/details?id=com.qoqorokaku.myapp)。
 
 ## 1分でインストール
 

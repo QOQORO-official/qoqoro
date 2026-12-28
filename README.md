@@ -1,7 +1,7 @@
 <p align="center">
 <a href="https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Desktop-Windows-Setup.exe"><img src="docs/buttons/windows.svg" alt="Download for Windows" height="52"></a>
 <a href="https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Desktop-Linux.deb"><img src="docs/buttons/linux.svg" alt="Download for Linux" height="52"></a>
-<a href="https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Android.apk"><img src="docs/buttons/android.svg" alt="Download for Android" height="52"></a>
+<a href="https://play.google.com/store/apps/details?id=com.qoqorokaku.myapp"><img src="docs/buttons/android.svg" alt="Download for Android on Google Play" height="52"></a>
 <a href="#server-on-linux"><img src="docs/buttons/server.svg" alt="Download for Server" height="52"></a>
 </p>
 
@@ -45,10 +45,7 @@ Everything is on the [**latest release**](https://github.com/QOQORO-official/qoq
 | **Desktop + Server**<br>the same, and your phone and tablet at home | [Setup](https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Combo-Windows-Setup.exe) · [portable .zip](https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Combo-Windows.zip) | [.deb](https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Combo-Linux.deb) · [.tar.gz](https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Combo-Linux.tar.gz) |
 | **Server**<br>a home server or VPS, for all your devices | [.zip](https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Server-Windows.zip) | [.tar.gz](https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Server-Linux.tar.gz) |
 
-**Android:** [Google Play](https://play.google.com/store/apps/details?id=com.qoqorokaku.myapp) or the
-[.apk](https://github.com/QOQORO-official/qoqoro/releases/latest/download/QOQORO-Android.apk).
-The two are signed differently, so one cannot update the other. **Before you switch, export your
-vaults** (start page → Open → Export): Android deletes what is in App storage when an app is uninstalled.
+**Android:** [Google Play](https://play.google.com/store/apps/details?id=com.qoqorokaku.myapp).
 
 ## Install in a minute
 
